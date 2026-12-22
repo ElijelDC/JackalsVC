@@ -31,5 +31,8 @@ if ! npx prisma migrate deploy; then
   npx prisma db push --accept-data-loss
 fi
 
+echo "Removing Christmas break training sessions..."
+node scripts/remove-christmas-break-trainings.cjs
+
 echo "Starting Jackals VC..."
 exec npm start

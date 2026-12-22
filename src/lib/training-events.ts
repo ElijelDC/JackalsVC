@@ -10,6 +10,7 @@ import {
   startOfOccurrenceDay,
 } from "@/lib/training-occurrence";
 import { applyClubWallTimeToDate } from "@/lib/datetime-form";
+import { isChristmasTrainingBreak } from "@/lib/club-training-breaks";
 import { isIrishBankHoliday } from "@/lib/ireland-bank-holidays";
 import {
   buildTrainingEventDescription,
@@ -115,19 +116,21 @@ export function buildTrainingOccurrences(
       return [];
     }
 
-    if (override) {
-      return [
-        applyOverride(
+    const occurrence = override
+      ? applyOverride(
           session,
           occurrenceDate,
           defaultStart,
           defaultEnd,
           override,
-        ),
-      ];
+        )
+      : buildEventPayload(session, occurrenceDate, defaultStart, defaultEnd);
+
+    if (isChristmasTrainingBreak(occurrence.startDate)) {
+      return [];
     }
 
-    return [buildEventPayload(session, occurrenceDate, defaultStart, defaultEnd)];
+    return [occurrence];
   }
 
   const interval = session.recurrenceWeeks || 1;
@@ -152,20 +155,20 @@ export function buildTrainingOccurrences(
       continue;
     }
 
-    if (override) {
-      occurrences.push(
-        applyOverride(
+    const occurrence = override
+      ? applyOverride(
           session,
           occurrenceDate,
           defaultStart,
           defaultEnd,
           override,
-        ),
-      );
-    } else {
-      occurrences.push(
-        buildEventPayload(session, occurrenceDate, defaultStart, defaultEnd),
-      );
+        )
+      : buildEventPayload(session, occurrenceDate, defaultStart, defaultEnd);
+
+    // Christmas break: drop the session even if a coach kept the occurrence.
+    // A reschedule onto 4 January or later stays on the calendar.
+    if (!isChristmasTrainingBreak(occurrence.startDate)) {
+      occurrences.push(occurrence);
     }
 
     current = addWeeks(current, interval);

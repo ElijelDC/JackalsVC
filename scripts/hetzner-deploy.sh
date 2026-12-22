@@ -41,7 +41,15 @@ deploy_in_dir() {
   fi
 
   echo "==> Building and recreating app container"
-  docker compose --env-file .env.production up -d --build --force-recreate app
+  if ! docker compose --env-file .env.production up -d --build --force-recreate app; then
+    echo "==> App recreate failed; removing leftover app containers and retrying"
+    docker ps -a --format '{{.ID}} {{.Names}} {{.Status}}'
+    leftover=$(docker ps -aq --filter name=app-app-1)
+    if [ -n "$leftover" ]; then
+      docker rm -f $leftover
+    fi
+    docker compose --env-file .env.production up -d --build --force-recreate app
+  fi
   # App-only recreate can leave Caddy stopped; ensure HTTPS proxy is up.
   docker compose --env-file .env.production up -d caddy
 
