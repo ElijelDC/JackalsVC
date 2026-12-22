@@ -64,9 +64,18 @@ jobs:
             git fetch origin main
             git checkout main
             git pull --ff-only origin main
-            docker compose --env-file .env.production up -d --build --force-recreate app
+            if ! docker compose --env-file .env.production up -d --build --force-recreate app; then
+              echo "App recreate failed; removing leftover app containers and retrying"
+              docker ps -a --format '{{.ID}} {{.Names}} {{.Status}}'
+              leftover=$(docker ps -aq --filter name=app-app-1)
+              if [ -n "$leftover" ]; then
+                docker rm -f $leftover
+              fi
+              docker compose --env-file .env.production up -d --build --force-recreate app
+            fi
             # App-only recreate can leave Caddy stopped; ensure HTTPS proxy is up.
             docker compose --env-file .env.production up -d caddy
             sleep 12
             docker compose exec -T app npx prisma migrate deploy || echo "migrate deploy skipped (startup db push handles schema)"
+            docker compose logs --tail 80 app
             docker compose ps

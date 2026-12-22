@@ -12,6 +12,7 @@ import {
   type TrainingOccurrenceException,
   type TrainingSession,
 } from "../src/generated/prisma/client";
+import { isChristmasTrainingBreak } from "../src/lib/club-training-breaks";
 import { isIrishBankHoliday } from "../src/lib/ireland-bank-holidays";
 
 const CLUB_TIMEZONE = "Europe/Dublin";
@@ -202,19 +203,21 @@ function buildTrainingOccurrences(
     const defaultEnd = applyClubWallTimeToDate(day, session.endTime);
     const override = overrides.get(occurrenceDateKey(occurrenceDate));
 
-    if (override) {
-      return [
-        applyOverride(
+    const occurrence = override
+      ? applyOverride(
           session,
           occurrenceDate,
           defaultStart,
           defaultEnd,
           override,
-        ),
-      ];
+        )
+      : buildEventPayload(session, occurrenceDate, defaultStart, defaultEnd);
+
+    if (isChristmasTrainingBreak(occurrence.startDate)) {
+      return [];
     }
 
-    return [buildEventPayload(session, occurrenceDate, defaultStart, defaultEnd)];
+    return [occurrence];
   }
 
   const interval = session.recurrenceWeeks || 1;
@@ -239,20 +242,20 @@ function buildTrainingOccurrences(
       continue;
     }
 
-    if (override) {
-      occurrences.push(
-        applyOverride(
+    const occurrence = override
+      ? applyOverride(
           session,
           occurrenceDate,
           defaultStart,
           defaultEnd,
           override,
-        ),
-      );
-    } else {
-      occurrences.push(
-        buildEventPayload(session, occurrenceDate, defaultStart, defaultEnd),
-      );
+        )
+      : buildEventPayload(session, occurrenceDate, defaultStart, defaultEnd);
+
+    // Keep in sync with src/lib/training-events.ts — no training from
+    // 22 Dec 2026 through 3 Jan 2027, including coach-kept occurrences.
+    if (!isChristmasTrainingBreak(occurrence.startDate)) {
+      occurrences.push(occurrence);
     }
 
     current = addWeeks(current, interval);
